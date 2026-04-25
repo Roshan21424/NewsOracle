@@ -1,0 +1,95 @@
+version: "3.9"
+
+networks:
+  newsbot-net:
+    driver: bridge
+
+volumes:
+  chroma-data:
+    driver: local
+  ollama-models:
+    driver: local
+  newsbot-logs:
+    driver: local
+
+services:
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: newsbot-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "11434:11434"
+    networks:
+      - newsbot-net
+    entrypoint: >
+      sh -c "ollama serve &
+             sleep 5 &&
+             ollama pull llama3.2 &&
+             wait"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 5
+
+  newsbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime          
+    image: newsbot:latest
+    container_name: newsbot-app
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      OLLAMA_BASE_URL: "http://ollama:11434"
+      CHROMA_PERSIST_DIR: "/app/data/chroma"
+    volumes:
+      - chroma-data:/app/data/chroma
+      - newsbot-logs:/app/logs
+    ports:
+      - "8501:8501"
+    networks:
+      - newsbot-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+
+  newsbot-groq:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime          
+    image: newsbot:latest
+    container_name: newsbot-groq
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LLM_BACKEND: "groq"
+      CHROMA_PERSIST_DIR: "/app/data/chroma"
+    volumes:
+      - chroma-data:/app/data/chroma
+      - newsbot-logs:/app/logs
+    ports:
+      - "8502:8501" 
+    networks:
+      - newsbot-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
