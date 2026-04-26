@@ -1,7 +1,11 @@
+
+# builder stage 
 FROM python:3.11-slim AS builder
 
-WORKDIR /build
+# create a build directory for installing dependencies
+WORKDIR /build 
 
+# 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
@@ -11,7 +15,7 @@ COPY requirements.txt .
 RUN pip install --upgrade pip \
  && pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-
+# runtime stage
 FROM python:3.11-slim AS runtime
 
 LABEL org.opencontainers.image.title="NewsBot"
